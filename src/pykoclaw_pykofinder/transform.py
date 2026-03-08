@@ -52,26 +52,33 @@ def _make_url(
 ) -> str:
     """Build a pykofinder URL under *prefix* (``/w/`` or ``/f/``) for *abs_path*.
 
-    The URL has the form ``{base_url}/{prefix}/{workspace_name}/{relative_path}``
-    where *workspace_name* is ``workspace_root.name`` and *relative_path* is
-    *abs_path* relative to *workspace_root*.  If *abs_path* falls outside
-    *workspace_root*, the absolute path (minus any leading ``/``) is used as
-    the path component.
+    ``/w/`` keeps using path-based URLs for raw/static file access.
+
+    ``/f/`` uses the viewer endpoint contract expected by pykofinder:
+    ``{base_url}/f/?path=<absolute-path>`` where the path query value is fully
+    percent-encoded as one parameter value, not split into URL path segments.
 
     ``base_url`` must be the pykofinder server root (e.g.
     ``http://localhost:5001``), **without** a trailing slash or prefix.
     """
-    try:
-        rel = abs_path.relative_to(workspace_root)
-        path_str = f"{workspace_root.name}/{rel}"
-    except ValueError:
-        # abs_path is outside workspace_root (e.g. an absolute path supplied
-        # directly by the agent).  Strip the leading slash so the component
-        # is still a valid URL path segment.
-        path_str = str(abs_path).lstrip("/")
+    base = base_url.rstrip("/")
+    normalized_prefix = prefix.strip("/")
 
-    encoded_path = quote(path_str, safe="/")
-    url = f"{base_url.rstrip('/')}/{prefix.strip('/')}/{encoded_path}"
+    if normalized_prefix == "f":
+        encoded_abs_path = quote(str(abs_path), safe="")
+        url = f"{base}/f/?path={encoded_abs_path}"
+    else:
+        try:
+            rel = abs_path.relative_to(workspace_root)
+            path_str = f"{workspace_root.name}/{rel}"
+        except ValueError:
+            # abs_path is outside workspace_root (e.g. an absolute path supplied
+            # directly by the agent).  Strip the leading slash so the component
+            # is still a valid URL path segment.
+            path_str = str(abs_path).lstrip("/")
+
+        encoded_path = quote(path_str, safe="/")
+        url = f"{base}/{normalized_prefix}/{encoded_path}"
     if fragment:
         url = f"{url}#{quote(fragment, safe='')}"
     return url
