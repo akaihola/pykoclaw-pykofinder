@@ -1,0 +1,19 @@
+[project]
+name = "pykoclaw-pykofinder"
+version = "0.1.0"
+description = "Pykofinder link translation plugin for pykoclaw"
+requires-python = ">=3.12"
+dependencies = ["pykoclaw", "click", "pydantic-settings"]
+
+[tool.uv.sources]
+pykoclaw = { workspace = true }
+
+[project.entry-points."pykoclaw.plugins"]
+pykofinder = "pykoclaw_pykofinder:PykofinderPlugin"
+
+[dependency-groups]
+dev = ["pytest>=9.0.2"]
+
+[build-system]
+requires = ["uv_build>=0.9.2,<0.10.0"]
+build-backend = "uv_build"

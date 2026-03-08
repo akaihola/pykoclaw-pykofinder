@@ -1,0 +1,139 @@
+"""Rewrite local markdown links and wikilinks to pykofinder URLs."""
+
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from urllib.parse import quote
+
+from pykoclaw.plugins import TransformContext
+from pykoclaw_pykofinder.index import WikilinkIndex
+
+log = logging.getLogger(__name__)
+
+WIKILINK_RE = re.compile(r"(!?)\[\[([^\]]+)\]\]")
+MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[([^\]]*)\]\(([^)]+)\)")
+
+_SCHEME_PREFIXES = (
+    "http://",
+    "https://",
+    "ftp://",
+    "mailto:",
+    "file://",
+    "#",
+    "data:",
+)
+
+_IMAGE_SUFFIXES = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".svg",
+    ".bmp",
+    ".tiff",
+}
+
+
+def make_pykofinder_url(
+    base_url: str, abs_path: Path, fragment: str | None = None
+) -> str:
+    encoded_path = quote(str(abs_path), safe="")
+    separator = "&" if "?" in base_url else "?"
+    url = f"{base_url}{separator}path={encoded_path}"
+    if fragment:
+        url = f"{url}#{quote(fragment, safe='')}"
+    return url
+
+
+def transform_links(
+    text: str,
+    base_url: str,
+    workspace_root: Path,
+    index: WikilinkIndex,
+    ctx: TransformContext | None = None,
+) -> str:
+    ctx = ctx or TransformContext(
+        channel_prefix="default", native_file_extensions=frozenset()
+    )
+    text = WIKILINK_RE.sub(lambda m: _replace_wikilink(m, base_url, index, ctx), text)
+    text = MARKDOWN_IMAGE_RE.sub(
+        lambda m: _replace_markdown_link(
+            m, base_url, workspace_root, is_image=True, ctx=ctx
+        ),
+        text,
+    )
+    return MARKDOWN_LINK_RE.sub(
+        lambda m: _replace_markdown_link(
+            m, base_url, workspace_root, is_image=False, ctx=ctx
+        ),
+        text,
+    )
+
+
+def _replace_wikilink(
+    match: re.Match[str], base_url: str, index: WikilinkIndex, ctx: TransformContext
+) -> str:
+    embed_marker, body = match.groups()
+    target, heading, alias = _parse_wikilink_body(body)
+    resolved = index.resolve(target)
+    if resolved is None:
+        log.warning("Unresolved wikilink: %s", target)
+        return match.group(0)
+
+    label = alias or Path(target).name or target
+    is_image = embed_marker == "!" and resolved.suffix.lower() in _IMAGE_SUFFIXES
+    if is_image and ctx.supports_extension(resolved.suffix):
+        return f"![{label}]({resolved})"
+
+    url = make_pykofinder_url(base_url, resolved, heading)
+    if is_image:
+        return f"![{label}]({url})"
+    return f"[{label}]({url})"
+
+
+def _replace_markdown_link(
+    match: re.Match[str],
+    base_url: str,
+    workspace_root: Path,
+    *,
+    is_image: bool,
+    ctx: TransformContext,
+) -> str:
+    label, raw_target = match.groups()
+    target = raw_target.strip()
+    if _has_scheme(target):
+        return match.group(0)
+
+    abs_path = Path(target) if target.startswith("/") else workspace_root / target
+    if is_image and ctx.supports_extension(abs_path.suffix):
+        return f"![{label}]({abs_path})"
+
+    url = make_pykofinder_url(base_url, abs_path)
+    prefix = "!" if is_image else ""
+    return f"{prefix}[{label}]({url})"
+
+
+def _parse_wikilink_body(body: str) -> tuple[str, str | None, str | None]:
+    alias: str | None = None
+    heading: str | None = None
+    target = body.strip()
+
+    if "|" in target:
+        target, alias = target.split("|", 1)
+        target = target.strip()
+        alias = alias.strip() or None
+
+    if "#" in target:
+        target, heading = target.split("#", 1)
+        target = target.strip()
+        heading = heading.strip() or None
+
+    return target, heading, alias
+
+
+def _has_scheme(target: str) -> bool:
+    return target.lower().startswith(_SCHEME_PREFIXES)
