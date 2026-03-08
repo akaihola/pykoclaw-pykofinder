@@ -52,7 +52,9 @@ def _make_url(
 ) -> str:
     """Build a pykofinder URL under *prefix* (``/w/`` or ``/f/``) for *abs_path*.
 
-    ``/w/`` keeps using path-based URLs for raw/static file access.
+    ``/w/`` keeps using path-based URLs for raw/static file access via named
+    mounts. Zone-1 files under the workspace root are exposed canonically as
+    ``{base_url}/w/{workspace_root.name}/{relative_path}``.
 
     ``/f/`` uses the viewer endpoint contract expected by pykofinder:
     ``{base_url}/f/?path=<absolute-path>`` where the path query value is fully

@@ -19,11 +19,12 @@ The plugin emits two different Pykofinder URL forms:
 - Plain file links use the viewer endpoint:
   `https://host/f/?path=%2Fabsolute%2Fpath%2Fto%2Ffile.md`
 - Image/static embeds use the raw file endpoint:
-  `https://host/w/workspace/path/to/image.png`
+  `https://host/w/<workspace-name>/path/to/image.png`
 
 This split matters because the `/f/` endpoint expects the absolute filesystem
 path in the `path` query parameter, while `/w/` serves static content from a
-workspace-relative URL path.
+named mount path. The canonical mount name for workspace-local files is the
+workspace root directory name.
 
 Example:
 
