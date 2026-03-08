@@ -44,11 +44,31 @@ _IMAGE_SUFFIXES = {
 
 
 def make_pykofinder_url(
-    base_url: str, abs_path: Path, fragment: str | None = None
+    base_url: str, abs_path: Path, workspace_root: Path, fragment: str | None = None
 ) -> str:
-    encoded_path = quote(str(abs_path), safe="")
-    separator = "&" if "?" in base_url else "?"
-    url = f"{base_url}{separator}path={encoded_path}"
+    """Build a pykofinder ``/w/`` static URL for *abs_path*.
+
+    The URL has the form ``{base_url}/w/{workspace_name}/{relative_path}``
+    where *workspace_name* is ``workspace_root.name`` and *relative_path* is
+    *abs_path* relative to *workspace_root*.  If *abs_path* falls outside
+    *workspace_root*, the absolute path (minus any leading ``/``) is used
+    as the path component so pykofinder's zone-2 symlink resolution can
+    still locate it.
+
+    ``base_url`` must be the pykofinder server root (e.g.
+    ``http://localhost:5001``), **without** a trailing ``/w/`` segment.
+    """
+    try:
+        rel = abs_path.relative_to(workspace_root)
+        path_str = f"{workspace_root.name}/{rel}"
+    except ValueError:
+        # abs_path is outside workspace_root (e.g. an absolute path supplied
+        # directly by the agent).  Strip the leading slash so the component
+        # is still a valid URL path segment.
+        path_str = str(abs_path).lstrip("/")
+
+    encoded_path = quote(path_str, safe="/")
+    url = f"{base_url.rstrip('/')}/w/{encoded_path}"
     if fragment:
         url = f"{url}#{quote(fragment, safe='')}"
     return url
@@ -64,7 +84,9 @@ def transform_links(
     ctx = ctx or TransformContext(
         channel_prefix="default", native_file_extensions=frozenset()
     )
-    text = WIKILINK_RE.sub(lambda m: _replace_wikilink(m, base_url, index, ctx), text)
+    text = WIKILINK_RE.sub(
+        lambda m: _replace_wikilink(m, base_url, workspace_root, index, ctx), text
+    )
     # Normalise HTML <img src="local/path"> to markdown ![alt](url) before the
     # markdown pass so that Mitto's file-link post-processor never sees a raw
     # local path inside an HTML attribute (which it would corrupt).
@@ -113,12 +135,16 @@ def _replace_html_img(
     if ctx.supports_extension(abs_path.suffix):
         return f"![{alt}]({abs_path})"
 
-    url = make_pykofinder_url(base_url, abs_path)
+    url = make_pykofinder_url(base_url, abs_path, workspace_root)
     return f"![{alt}]({url})"
 
 
 def _replace_wikilink(
-    match: re.Match[str], base_url: str, index: WikilinkIndex, ctx: TransformContext
+    match: re.Match[str],
+    base_url: str,
+    workspace_root: Path,
+    index: WikilinkIndex,
+    ctx: TransformContext,
 ) -> str:
     embed_marker, body = match.groups()
     target, heading, alias = _parse_wikilink_body(body)
@@ -132,7 +158,7 @@ def _replace_wikilink(
     if is_image and ctx.supports_extension(resolved.suffix):
         return f"![{label}]({resolved})"
 
-    url = make_pykofinder_url(base_url, resolved, heading)
+    url = make_pykofinder_url(base_url, resolved, workspace_root, heading)
     if is_image:
         return f"![{label}]({url})"
     return f"[{label}]({url})"
@@ -155,7 +181,7 @@ def _replace_markdown_link(
     if is_image and ctx.supports_extension(abs_path.suffix):
         return f"![{label}]({abs_path})"
 
-    url = make_pykofinder_url(base_url, abs_path)
+    url = make_pykofinder_url(base_url, abs_path, workspace_root)
     prefix = "!" if is_image else ""
     return f"{prefix}[{label}]({url})"
 
