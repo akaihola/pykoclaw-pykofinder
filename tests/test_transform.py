@@ -2,7 +2,11 @@ from pathlib import Path
 
 from pykoclaw_pykofinder.index import WikilinkIndex
 from pykoclaw.plugins import TransformContext
-from pykoclaw_pykofinder.transform import make_pykofinder_url, transform_links
+from pykoclaw_pykofinder.transform import (
+    make_pykofinder_url,
+    make_pykofinder_viewer_url,
+    transform_links,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers – base_url is the pykofinder server root, without any /w/ suffix.
@@ -33,7 +37,7 @@ def test_relative_markdown_link_rewritten(tmp_path: Path) -> None:
     index = WikilinkIndex(tmp_path)
     text = "See [Intro](pages/Introduction.md)"
     result = transform_links(text, BASE, tmp_path, index)
-    expected_url = make_pykofinder_url(
+    expected_url = make_pykofinder_viewer_url(
         BASE, tmp_path / "pages" / "Introduction.md", tmp_path
     )
     assert result == f"See [Intro]({expected_url})"
@@ -54,13 +58,17 @@ def test_markdown_image_rewritten(tmp_path: Path) -> None:
 
 
 def test_markdown_image_url_path_format(tmp_path: Path) -> None:
-    """Verify the URL uses /w/<workspace>/<relative_path> and NOT ?path=..."""
+    """Image embeds use /w/<workspace>/<relative_path>; plain links use /f/."""
     index = WikilinkIndex(tmp_path)
-    text = "![alt](images/pic.png)"
-    result = transform_links(text, BASE, tmp_path, index)
     ws_name = tmp_path.name
-    assert f"/w/{ws_name}/images/pic.png" in result
-    assert "?path=" not in result
+
+    img_result = transform_links("![alt](images/pic.png)", BASE, tmp_path, index)
+    assert f"/w/{ws_name}/images/pic.png" in img_result
+    assert "?path=" not in img_result
+
+    link_result = transform_links("[doc](pages/note.md)", BASE, tmp_path, index)
+    assert f"/f/{ws_name}/pages/note.md" in link_result
+    assert f"/w/{ws_name}/pages/note.md" not in link_result
 
 
 def test_wikilink_alias_and_heading(tmp_path: Path) -> None:
@@ -74,7 +82,7 @@ def test_wikilink_alias_and_heading(tmp_path: Path) -> None:
         tmp_path,
         index,
     )
-    expected_url = make_pykofinder_url(BASE, note, tmp_path, "Intro")
+    expected_url = make_pykofinder_viewer_url(BASE, note, tmp_path, "Intro")
     assert result == f"See [alias]({expected_url})"
 
 
@@ -201,7 +209,7 @@ def test_plain_link_with_spaces_in_path(tmp_path: Path) -> None:
         "[Notes](pages/Self-Development/2024-09-29 Discover Your Value Assessment.md)"
     )
     result = transform_links(text, BASE, tmp_path, index)
-    expected_url = make_pykofinder_url(
+    expected_url = make_pykofinder_viewer_url(
         BASE,
         tmp_path
         / "pages"
@@ -249,8 +257,8 @@ def test_multiple_links_in_one_response(tmp_path: Path) -> None:
     )
     result = transform_links(text, BASE, tmp_path, index)
 
-    url1 = make_pykofinder_url(BASE, tmp_path / "viz-act1.png", tmp_path)
-    url2 = make_pykofinder_url(BASE, tmp_path / "viz-full.png", tmp_path)
+    url1 = make_pykofinder_viewer_url(BASE, tmp_path / "viz-act1.png", tmp_path)
+    url2 = make_pykofinder_viewer_url(BASE, tmp_path / "viz-full.png", tmp_path)
     url3 = make_pykofinder_url(
         BASE,
         tmp_path / "journals" / "media" / "2024-09-15 wheeloflife dot io.png",
@@ -267,11 +275,11 @@ def test_multiple_links_in_one_response(tmp_path: Path) -> None:
 def test_non_image_link_with_image_extension_in_plain_link_syntax(
     tmp_path: Path,
 ) -> None:
-    """[label](file.png) — plain link (no !) — must still be rewritten."""
+    """[label](file.png) — plain link (no !) — must use /f/ viewer URL."""
     index = WikilinkIndex(tmp_path)
     text = "[View image](pages/charts/result.png)"
     result = transform_links(text, BASE, tmp_path, index)
-    expected_url = make_pykofinder_url(
+    expected_url = make_pykofinder_viewer_url(
         BASE, tmp_path / "pages" / "charts" / "result.png", tmp_path
     )
     assert result == f"[View image]({expected_url})"

@@ -43,20 +43,23 @@ _IMAGE_SUFFIXES = {
 }
 
 
-def make_pykofinder_url(
-    base_url: str, abs_path: Path, workspace_root: Path, fragment: str | None = None
+def _make_url(
+    base_url: str,
+    prefix: str,
+    abs_path: Path,
+    workspace_root: Path,
+    fragment: str | None = None,
 ) -> str:
-    """Build a pykofinder ``/w/`` static URL for *abs_path*.
+    """Build a pykofinder URL under *prefix* (``/w/`` or ``/f/``) for *abs_path*.
 
-    The URL has the form ``{base_url}/w/{workspace_name}/{relative_path}``
+    The URL has the form ``{base_url}/{prefix}/{workspace_name}/{relative_path}``
     where *workspace_name* is ``workspace_root.name`` and *relative_path* is
     *abs_path* relative to *workspace_root*.  If *abs_path* falls outside
-    *workspace_root*, the absolute path (minus any leading ``/``) is used
-    as the path component so pykofinder's zone-2 symlink resolution can
-    still locate it.
+    *workspace_root*, the absolute path (minus any leading ``/``) is used as
+    the path component.
 
     ``base_url`` must be the pykofinder server root (e.g.
-    ``http://localhost:5001``), **without** a trailing ``/w/`` segment.
+    ``http://localhost:5001``), **without** a trailing slash or prefix.
     """
     try:
         rel = abs_path.relative_to(workspace_root)
@@ -68,10 +71,32 @@ def make_pykofinder_url(
         path_str = str(abs_path).lstrip("/")
 
     encoded_path = quote(path_str, safe="/")
-    url = f"{base_url.rstrip('/')}/w/{encoded_path}"
+    url = f"{base_url.rstrip('/')}/{prefix.strip('/')}/{encoded_path}"
     if fragment:
         url = f"{url}#{quote(fragment, safe='')}"
     return url
+
+
+def make_pykofinder_url(
+    base_url: str, abs_path: Path, workspace_root: Path, fragment: str | None = None
+) -> str:
+    """Build a pykofinder ``/w/`` static-file URL for *abs_path*.
+
+    Use this for image embeds (``![alt](url)``) where the raw file bytes are
+    needed.  For plain hyperlinks use :func:`make_pykofinder_viewer_url`.
+    """
+    return _make_url(base_url, "w", abs_path, workspace_root, fragment)
+
+
+def make_pykofinder_viewer_url(
+    base_url: str, abs_path: Path, workspace_root: Path, fragment: str | None = None
+) -> str:
+    """Build a pykofinder ``/f/`` file-viewer URL for *abs_path*.
+
+    Use this for plain hyperlinks (``[label](url)``) so clicking opens the
+    pykofinder UI rather than serving raw bytes.
+    """
+    return _make_url(base_url, "f", abs_path, workspace_root, fragment)
 
 
 def transform_links(
@@ -158,9 +183,10 @@ def _replace_wikilink(
     if is_image and ctx.supports_extension(resolved.suffix):
         return f"![{label}]({resolved})"
 
-    url = make_pykofinder_url(base_url, resolved, workspace_root, heading)
     if is_image:
+        url = make_pykofinder_url(base_url, resolved, workspace_root, heading)
         return f"![{label}]({url})"
+    url = make_pykofinder_viewer_url(base_url, resolved, workspace_root, heading)
     return f"[{label}]({url})"
 
 
@@ -181,9 +207,11 @@ def _replace_markdown_link(
     if is_image and ctx.supports_extension(abs_path.suffix):
         return f"![{label}]({abs_path})"
 
-    url = make_pykofinder_url(base_url, abs_path, workspace_root)
-    prefix = "!" if is_image else ""
-    return f"{prefix}[{label}]({url})"
+    if is_image:
+        url = make_pykofinder_url(base_url, abs_path, workspace_root)
+        return f"![{label}]({url})"
+    url = make_pykofinder_viewer_url(base_url, abs_path, workspace_root)
+    return f"[{label}]({url})"
 
 
 def _parse_wikilink_body(body: str) -> tuple[str, str | None, str | None]:
