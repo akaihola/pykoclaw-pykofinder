@@ -93,3 +93,57 @@ def test_non_native_image_extension_becomes_url(tmp_path: Path) -> None:
         "http://example.test/w/", tmp_path / "images" / "pic.png"
     )
     assert result == f"![alt]({expected_url})"
+
+
+# ---------------------------------------------------------------------------
+# HTML <img> tag handling
+# ---------------------------------------------------------------------------
+
+
+def test_html_img_tag_rewritten_to_pykofinder_url(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = '<img src="/home/agent/my-knowledge/viz-act1.png" alt="Viz Act 1"/>'
+    result = transform_links(text, "http://example.test/w/", tmp_path, index)
+    expected_url = make_pykofinder_url(
+        "http://example.test/w/",
+        Path("/home/agent/my-knowledge/viz-act1.png"),
+    )
+    assert result == f"![Viz Act 1]({expected_url})"
+
+
+def test_html_img_tag_native_extension_keeps_local_path(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = '<img src="/home/agent/my-knowledge/viz-full.png" alt="Viz Full"/>'
+    ctx = TransformContext(
+        channel_prefix="wa", native_file_extensions=frozenset({".png"})
+    )
+    result = transform_links(text, "http://example.test/w/", tmp_path, index, ctx)
+    assert result == "![Viz Full](/home/agent/my-knowledge/viz-full.png)"
+
+
+def test_html_img_self_closing_variant(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = '<img src="/home/agent/my-knowledge/pic.jpg" alt="Label" />'
+    result = transform_links(text, "http://example.test/w/", tmp_path, index)
+    expected_url = make_pykofinder_url(
+        "http://example.test/w/", Path("/home/agent/my-knowledge/pic.jpg")
+    )
+    assert result == f"![Label]({expected_url})"
+
+
+def test_html_img_http_src_left_untouched(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = '<img src="https://example.com/remote.png" alt="Remote"/>'
+    result = transform_links(text, "http://example.test/w/", tmp_path, index)
+    assert result == text
+
+
+def test_html_img_alt_order_agnostic(tmp_path: Path) -> None:
+    """alt attribute before src should still work."""
+    index = WikilinkIndex(tmp_path)
+    text = '<img alt="My Image" src="/home/agent/my-knowledge/pic.png"/>'
+    result = transform_links(text, "http://example.test/w/", tmp_path, index)
+    expected_url = make_pykofinder_url(
+        "http://example.test/w/", Path("/home/agent/my-knowledge/pic.png")
+    )
+    assert result == f"![My Image]({expected_url})"

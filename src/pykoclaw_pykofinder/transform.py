@@ -16,6 +16,11 @@ WIKILINK_RE = re.compile(r"(!?)\[\[([^\]]+)\]\]")
 MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[([^\]]*)\]\(([^)]+)\)")
 
+# Matches bare <img ...> or <img ... /> tags (HTML images emitted by Claude).
+HTML_IMG_RE = re.compile(r"<img\b([^>]*?)/>|<img\b([^>]*?)>", re.IGNORECASE)
+_SRC_ATTR_RE = re.compile(r'\bsrc="([^"]*)"', re.IGNORECASE)
+_ALT_ATTR_RE = re.compile(r'\balt="([^"]*)"', re.IGNORECASE)
+
 _SCHEME_PREFIXES = (
     "http://",
     "https://",
@@ -60,6 +65,12 @@ def transform_links(
         channel_prefix="default", native_file_extensions=frozenset()
     )
     text = WIKILINK_RE.sub(lambda m: _replace_wikilink(m, base_url, index, ctx), text)
+    # Normalise HTML <img src="local/path"> to markdown ![alt](url) before the
+    # markdown pass so that Mitto's file-link post-processor never sees a raw
+    # local path inside an HTML attribute (which it would corrupt).
+    text = HTML_IMG_RE.sub(
+        lambda m: _replace_html_img(m, base_url, workspace_root, ctx=ctx), text
+    )
     text = MARKDOWN_IMAGE_RE.sub(
         lambda m: _replace_markdown_link(
             m, base_url, workspace_root, is_image=True, ctx=ctx
@@ -72,6 +83,38 @@ def transform_links(
         ),
         text,
     )
+
+
+def _replace_html_img(
+    match: re.Match[str],
+    base_url: str,
+    workspace_root: Path,
+    *,
+    ctx: TransformContext,
+) -> str:
+    """Rewrite an HTML ``<img src="...">`` tag with a local path to ``![alt](url)``."""
+    # Group 1: self-closing <img ... />, group 2: non-self-closing <img ...>
+    attrs = match.group(1) or match.group(2)
+    src_m = _SRC_ATTR_RE.search(attrs)
+    if src_m is None:
+        return match.group(0)  # no src attribute — leave untouched
+
+    src = src_m.group(1).strip()
+    if _has_scheme(src):
+        return match.group(0)  # already an HTTP/data/… URL — leave untouched
+
+    alt_m = _ALT_ATTR_RE.search(attrs)
+    alt = alt_m.group(1) if alt_m else ""
+
+    abs_path = Path(src) if src.startswith("/") else workspace_root / src
+    if abs_path.suffix.lower() not in _IMAGE_SUFFIXES:
+        return match.group(0)  # not an image type we handle
+
+    if ctx.supports_extension(abs_path.suffix):
+        return f"![{alt}]({abs_path})"
+
+    url = make_pykofinder_url(base_url, abs_path)
+    return f"![{alt}]({url})"
 
 
 def _replace_wikilink(
