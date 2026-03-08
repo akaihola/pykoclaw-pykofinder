@@ -26,14 +26,22 @@ class PykofinderPlugin(PykoClawPluginBase):
     def get_system_prompt_addition(self) -> str | None:
         return dedent(
             """\
-            When mentioning files that exist in the workspace, always write the \
-            full path relative to the workspace root as a single token. \
-            For example, write `documents/subfolder/document.md` — \
-            NOT "in documents/subfolder/ there is document.md" \
-            and NOT just "document.md". \
-            This applies to every file reference in your reply, whether you are \
-            listing files, answering a question about a file, or suggesting a path \
-            to open."""
+            When referencing any file from the workspace in your reply, always \
+            format it as a Markdown link using the path relative to the workspace \
+            root.  Use image-embed syntax for images, plain-link syntax for \
+            everything else:
+
+              Image:  ![Wheel of Life](journals/media/2024-09-15 wheeloflife dot io.png)
+              File:   [Meeting Notes](documents/2024-Q1/meeting-notes.md)
+
+            Rules:
+            - Path must be relative to the workspace root (no leading slash, no \
+              absolute path like /home/...).
+            - Include the full directory path, not just the filename.
+            - Do NOT use bare backtick code spans like `path/to/file.png` for \
+              file references; always wrap in the link syntax above.
+            - Image suffixes that require image-embed syntax: \
+              .png .jpg .jpeg .gif .webp .svg .bmp .tiff"""
         )
 
     def transform_response(self, text: str, ctx: TransformContext) -> str:
