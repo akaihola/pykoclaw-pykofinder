@@ -153,7 +153,12 @@ def _replace_html_img(
     alt_m = _ALT_ATTR_RE.search(attrs)
     alt = alt_m.group(1) if alt_m else ""
 
-    abs_path = Path(src) if src.startswith("/") else workspace_root / src
+    if src.startswith("~"):
+        abs_path = Path(src).expanduser()
+    elif src.startswith("/"):
+        abs_path = Path(src)
+    else:
+        abs_path = workspace_root / src
     if abs_path.suffix.lower() not in _IMAGE_SUFFIXES:
         return match.group(0)  # not an image type we handle
 
@@ -203,7 +208,12 @@ def _replace_markdown_link(
     if _has_scheme(target):
         return match.group(0)
 
-    abs_path = Path(target) if target.startswith("/") else workspace_root / target
+    if target.startswith("~"):
+        abs_path = Path(target).expanduser()
+    elif target.startswith("/"):
+        abs_path = Path(target)
+    else:
+        abs_path = workspace_root / target
     if is_image and ctx.supports_extension(abs_path.suffix):
         return f"![{label}]({abs_path})"
 
