@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from textwrap import dedent
 from pathlib import Path
 
 from pykoclaw.config import settings
@@ -21,6 +22,19 @@ class PykofinderPlugin(PykoClawPluginBase):
 
     def get_config_class(self) -> type[PykofinderSettings] | None:
         return PykofinderSettings
+
+    def get_system_prompt_addition(self) -> str | None:
+        return dedent(
+            """\
+            When mentioning files that exist in the workspace, always write the \
+            full path relative to the workspace root as a single token. \
+            For example, write `documents/subfolder/document.md` — \
+            NOT "in documents/subfolder/ there is document.md" \
+            and NOT just "document.md". \
+            This applies to every file reference in your reply, whether you are \
+            listing files, answering a question about a file, or suggesting a path \
+            to open."""
+        )
 
     def transform_response(self, text: str, ctx: TransformContext) -> str:
         config = get_config()
