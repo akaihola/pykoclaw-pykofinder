@@ -15,6 +15,7 @@ from pykoclaw_pykofinder.transform import (
 
 BASE = "http://finder.test"
 BASE_F = "http://finder.test/f"  # alternate with a sub-prefix (no /w/)
+BASE_C = "http://finder.test/coleaders"
 
 
 def test_make_pykofinder_url_encodes_path_and_fragment(tmp_path: Path) -> None:
@@ -369,6 +370,22 @@ def test_viewer_url_preserves_base_url_subpath(tmp_path: Path) -> None:
     path = workspace / "Nested Note.md"
     url = make_pykofinder_viewer_url(BASE_F, path, workspace)
     assert url == f"http://finder.test/f/f/?path={quote(str(path), safe='')}"
+
+
+def test_static_url_uses_workspace_mount_name(tmp_path: Path) -> None:
+    workspace = tmp_path / "coleaders"
+    workspace.mkdir()
+    path = workspace / "docs" / "pic.png"
+    url = make_pykofinder_url("http://finder.test", path, workspace)
+    assert url == "http://finder.test/w/coleaders/docs/pic.png"
+
+
+def test_static_url_preserves_base_url_subpath(tmp_path: Path) -> None:
+    workspace = tmp_path / "coleaders"
+    workspace.mkdir()
+    path = workspace / "docs" / "pic.png"
+    url = make_pykofinder_url(BASE_C, path, workspace)
+    assert url == "http://finder.test/coleaders/w/coleaders/docs/pic.png"
 
 
 def test_plain_link_with_unicode_path_uses_absolute_query_param(tmp_path: Path) -> None:
