@@ -16,15 +16,19 @@ cannot open host-local paths receive clickable Pykofinder links instead.
 
 The plugin emits two different Pykofinder URL forms:
 
-- Plain file links use the viewer endpoint:
-  `https://host/f/?path=%2Fabsolute%2Fpath%2Fto%2Ffile.md`
-- Image/static embeds use the raw file endpoint:
+- Workspace-local plain file links use the viewer endpoint:
+  `https://host/f/<workspace-name>/path/to/file.md`
+- Workspace-local image/static embeds use the raw file endpoint:
   `https://host/w/<workspace-name>/path/to/image.png`
 
-This split matters because the `/f/` endpoint expects the absolute filesystem
-path in the `path` query parameter, while `/w/` serves static content from a
-named mount path. The canonical mount name for workspace-local files is the
-workspace root directory name.
+For non-workspace document targets, the plugin keeps a legacy compatibility
+fallback for the viewer endpoint:
+
+- `https://host/f/?path=%2Fabsolute%2Fpath%2Fto%2Ffile.md`
+
+`/w/` remains path-based only – the plugin does not emit a `/w/?path=` form.
+The canonical mount name for workspace-local files is the workspace root
+directory name.
 
 Example:
 
@@ -35,7 +39,7 @@ Example:
 becomes:
 
 ```text
-[johdanto](https://example.test/f/?path=%2Fhome%2Fagent%2Fcoleaders%2Fdocs%2FYhteis%C3%B6ohjautuvuuden%20k%C3%A4sikirja%2Fluvut%2Fosa-1%2F00-johdanto.md)
+[johdanto](https://example.test/f/coleaders/docs/Yhteis%C3%B6ohjautuvuuden%20k%C3%A4sikirja/luvut/osa-1/00-johdanto.md)
 ```
 
 ## Configuration

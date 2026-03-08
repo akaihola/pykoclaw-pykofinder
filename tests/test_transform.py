@@ -1,5 +1,4 @@
 from pathlib import Path
-from urllib.parse import quote
 
 from pykoclaw_pykofinder.index import WikilinkIndex
 from pykoclaw.plugins import TransformContext
@@ -26,7 +25,7 @@ def test_make_pykofinder_url_encodes_path_and_fragment(tmp_path: Path) -> None:
     assert url == "http://example.test/w/my-notes/My%20Note.md#Heading%20Here"
 
 
-def test_make_pykofinder_viewer_url_uses_absolute_path_query_param(
+def test_make_pykofinder_viewer_url_uses_canonical_workspace_path(
     tmp_path: Path,
 ) -> None:
     workspace = tmp_path / "my-notes"
@@ -38,9 +37,7 @@ def test_make_pykofinder_viewer_url_uses_absolute_path_query_param(
         workspace,
         "Heading Here",
     )
-    assert (
-        url == f"http://example.test/f/?path={quote(str(path), safe='')}#Heading%20Here"
-    )
+    assert url == "http://example.test/f/my-notes/My%20Note.md#Heading%20Here"
 
 
 def test_make_pykofinder_url_path_outside_workspace(tmp_path: Path) -> None:
@@ -76,8 +73,10 @@ def test_markdown_image_rewritten(tmp_path: Path) -> None:
     assert result == f"![alt]({expected_url})"
 
 
-def test_markdown_image_url_path_format(tmp_path: Path) -> None:
-    """Image embeds use /w/<workspace>/<relative_path>; plain links use /f/?path=."""
+def test_markdown_image_and_viewer_urls_use_workspace_path_format(
+    tmp_path: Path,
+) -> None:
+    """Image embeds use /w/<workspace>/<relative>; plain links use /f/<workspace>/<relative>."""
     index = WikilinkIndex(tmp_path)
     ws_name = tmp_path.name
 
@@ -86,8 +85,8 @@ def test_markdown_image_url_path_format(tmp_path: Path) -> None:
     assert "?path=" not in img_result
 
     link_result = transform_links("[doc](pages/note.md)", BASE, tmp_path, index)
-    assert "/f/?path=" in link_result
-    assert quote(str(tmp_path / "pages" / "note.md"), safe="") in link_result
+    assert f"/f/{ws_name}/pages/note.md" in link_result
+    assert "/f/?path=" not in link_result
     assert f"/w/{ws_name}/pages/note.md" not in link_result
 
 
@@ -369,7 +368,7 @@ def test_viewer_url_preserves_base_url_subpath(tmp_path: Path) -> None:
     workspace.mkdir()
     path = workspace / "Nested Note.md"
     url = make_pykofinder_viewer_url(BASE_F, path, workspace)
-    assert url == f"http://finder.test/f/f/?path={quote(str(path), safe='')}"
+    assert url == "http://finder.test/f/f/my-notes/Nested%20Note.md"
 
 
 def test_static_url_uses_workspace_mount_name(tmp_path: Path) -> None:
@@ -388,7 +387,9 @@ def test_static_url_preserves_base_url_subpath(tmp_path: Path) -> None:
     assert url == "http://finder.test/coleaders/w/coleaders/docs/pic.png"
 
 
-def test_plain_link_with_unicode_path_uses_absolute_query_param(tmp_path: Path) -> None:
+def test_plain_link_with_unicode_path_uses_canonical_workspace_path(
+    tmp_path: Path,
+) -> None:
     index = WikilinkIndex(tmp_path)
     path = tmp_path / "docs" / "Yhteisöohjautuvuuden käsikirja" / "luvut" / "osa-1"
     text = "[johdanto](docs/Yhteisöohjautuvuuden käsikirja/luvut/osa-1/00-johdanto.md)"
@@ -396,5 +397,5 @@ def test_plain_link_with_unicode_path_uses_absolute_query_param(tmp_path: Path) 
     expected_abs = path / "00-johdanto.md"
     expected_url = make_pykofinder_viewer_url(BASE, expected_abs, tmp_path)
     assert result == f"[johdanto]({expected_url})"
-    assert "/f/?path=" in result
-    assert quote(str(expected_abs), safe="") in result
+    assert f"/f/{tmp_path.name}/docs/" in result
+    assert "/f/?path=" not in result

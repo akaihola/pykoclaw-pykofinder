@@ -52,13 +52,13 @@ def _make_url(
 ) -> str:
     """Build a pykofinder URL under *prefix* (``/w/`` or ``/f/``) for *abs_path*.
 
-    ``/w/`` keeps using path-based URLs for raw/static file access via named
-    mounts. Zone-1 files under the workspace root are exposed canonically as
-    ``{base_url}/w/{workspace_root.name}/{relative_path}``.
+    Workspace-local targets use path-based public URLs for both viewer and static access:
 
-    ``/f/`` uses the viewer endpoint contract expected by pykofinder:
-    ``{base_url}/f/?path=<absolute-path>`` where the path query value is fully
-    percent-encoded as one parameter value, not split into URL path segments.
+    - ``{base_url}/f/{workspace_root.name}/{relative_path}``
+    - ``{base_url}/w/{workspace_root.name}/{relative_path}``
+
+    For non-workspace targets, only viewer links keep the legacy compatibility fallback:
+    ``{base_url}/f/?path=<absolute-path>``. Static ``/w/`` URLs never use ``?path=``.
 
     ``base_url`` must be the pykofinder server root (e.g.
     ``http://localhost:5001``), **without** a trailing slash or prefix.
@@ -66,21 +66,18 @@ def _make_url(
     base = base_url.rstrip("/")
     normalized_prefix = prefix.strip("/")
 
-    if normalized_prefix == "f":
-        encoded_abs_path = quote(str(abs_path), safe="")
-        url = f"{base}/f/?path={encoded_abs_path}"
-    else:
-        try:
-            rel = abs_path.relative_to(workspace_root)
-            path_str = f"{workspace_root.name}/{rel}"
-        except ValueError:
-            # abs_path is outside workspace_root (e.g. an absolute path supplied
-            # directly by the agent).  Strip the leading slash so the component
-            # is still a valid URL path segment.
-            path_str = str(abs_path).lstrip("/")
-
+    try:
+        rel = abs_path.relative_to(workspace_root)
+        path_str = f"{workspace_root.name}/{rel}"
         encoded_path = quote(path_str, safe="/")
         url = f"{base}/{normalized_prefix}/{encoded_path}"
+    except ValueError:
+        if normalized_prefix == "f":
+            encoded_abs_path = quote(str(abs_path), safe="")
+            url = f"{base}/f/?path={encoded_abs_path}"
+        else:
+            encoded_path = quote(str(abs_path).lstrip("/"), safe="/")
+            url = f"{base}/{normalized_prefix}/{encoded_path}"
     if fragment:
         url = f"{url}#{quote(fragment, safe='')}"
     return url
