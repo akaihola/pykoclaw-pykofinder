@@ -303,3 +303,42 @@ def test_already_http_link_untouched(tmp_path: Path) -> None:
     text = f"![Already done]({url})"
     result = transform_links(text, BASE, tmp_path, index)
     assert result == text
+
+
+def test_tilde_image_path_expanded_and_rewritten(tmp_path: Path) -> None:
+    """Image links with a ~/... path must be tilde-expanded and rewritten to
+    a pykofinder URL, not left as raw local paths that Slack cannot render.
+
+    Regression: previously ``~/coleaders/docs/kuvat/kuva.png`` was treated as
+    a relative path (``workspace_root / "~/coleaders/..."``), producing a
+    broken URL.
+    """
+    from pathlib import Path as _Path
+
+    index = WikilinkIndex(tmp_path)
+    tilde_path = (
+        "~/coleaders/docs/Yhteisöohjautuvuuden käsikirja/kuvat/kuva-01-sivu161.png"
+    )
+    text = f"![kuva-01-sivu161]({tilde_path})"
+    result = transform_links(text, BASE, tmp_path, index)
+
+    expected_abs = _Path(tilde_path).expanduser()
+    expected_url = make_pykofinder_url(BASE, expected_abs, tmp_path)
+    assert result == f"![kuva-01-sivu161]({expected_url})"
+    # Must NOT contain a literal tilde in the URL.
+    assert "~" not in result
+
+
+def test_tilde_image_path_html_img_expanded_and_rewritten(tmp_path: Path) -> None:
+    """<img src="~/..."> HTML image tags with tilde paths must also be expanded."""
+    from pathlib import Path as _Path
+
+    index = WikilinkIndex(tmp_path)
+    tilde_path = "~/coleaders/docs/kuvat/kuva-01.png"
+    text = f'<img src="{tilde_path}" alt="kuva"/>'
+    result = transform_links(text, BASE, tmp_path, index)
+
+    expected_abs = _Path(tilde_path).expanduser()
+    expected_url = make_pykofinder_url(BASE, expected_abs, tmp_path)
+    assert result == f"![kuva]({expected_url})"
+    assert "~" not in result
