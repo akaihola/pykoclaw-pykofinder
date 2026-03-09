@@ -291,21 +291,36 @@ def _replace_markdown_link(
     if _has_scheme(target):
         return match.group(0)
 
-    if target.startswith("~"):
-        abs_path = Path(target).expanduser()
-    elif target.startswith("/"):
-        abs_path = Path(target)
+    path_part, _, fragment = target.partition("#")
+    fragment = fragment or None
+
+    if path_part.startswith("~"):
+        abs_path = Path(path_part).expanduser()
+    elif path_part.startswith("/"):
+        abs_path = Path(path_part)
     else:
-        abs_path = workspace_root / target
+        abs_path = workspace_root / path_part
     if is_image and ctx.supports_extension(abs_path.suffix):
         return f"![{label}]({abs_path})"
 
     if is_image:
         url = _make_url(
-            base_url, "w", abs_path, workspace_root, finder_root=finder_root
+            base_url,
+            "w",
+            abs_path,
+            workspace_root,
+            fragment,
+            finder_root=finder_root,
         )
         return f"![{label}]({url})"
-    url = _make_url(base_url, "f", abs_path, workspace_root, finder_root=finder_root)
+    url = _make_url(
+        base_url,
+        "f",
+        abs_path,
+        workspace_root,
+        fragment,
+        finder_root=finder_root,
+    )
     return f"[{label}]({url})"
 
 

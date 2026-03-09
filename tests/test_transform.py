@@ -451,6 +451,45 @@ def test_transform_links_with_finder_root_avoids_query_path_fallback(
     assert "/f/menu/my-knowledge/docs/topic.md" in result
 
 
+def test_transform_links_with_direct_finder_root_uses_root_name(
+    tmp_path: Path,
+) -> None:
+    """Direct containment under finder_root uses /f/<finder_root.name>/..., not an extra menu prefix."""
+    workspace_root = tmp_path / "pykoclaw-data"
+    workspace_root.mkdir()
+    finder_root = tmp_path / "coleaders"
+    docs = finder_root / "docs"
+    docs.mkdir(parents=True)
+    note = docs / "2026-03.md"
+    note.write_text("# Uutiskatsaus")
+
+    index = WikilinkIndex(workspace_root)
+    text = f"See [Topic]({note})"
+    result = transform_links(text, BASE, workspace_root, index, finder_root=finder_root)
+    assert "/f/coleaders/docs/2026-03.md" in result
+    assert "/f/menu/coleaders/" not in result
+    assert "?path=" not in result
+
+
+def test_transform_links_preserves_markdown_fragment_with_finder_root(
+    tmp_path: Path,
+) -> None:
+    """Markdown links with #fragment keep the fragment outside the path encoding."""
+    workspace_root = tmp_path / "coleaders"
+    docs = workspace_root / "docs"
+    docs.mkdir(parents=True)
+    note = docs / "2026-03.md"
+    note.write_text("# Uutiskatsaus")
+
+    index = WikilinkIndex(workspace_root)
+    text = "See [2026-03-09](docs/2026-03.md#2026-03-09)"
+    result = transform_links(
+        text, BASE, workspace_root, index, finder_root=workspace_root
+    )
+    assert "/f/coleaders/docs/2026-03.md#2026-03-09" in result
+    assert "%23" not in result
+
+
 def test_static_url_preserves_base_url_subpath(tmp_path: Path) -> None:
     workspace = tmp_path / "coleaders"
     workspace.mkdir()
