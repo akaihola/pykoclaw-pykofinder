@@ -12,6 +12,14 @@ class PykofinderSettings(BaseSettings):
     """Configuration for pykofinder response link rewriting."""
 
     base_url: str | None = None
+    finder_root: Path | None = None
+    """Filesystem path of the pykofinder ROOT directory (e.g. ``/home/agent/menu``).
+
+    When set, the plugin resolves file links against the full pykofinder mount
+    tree – including direct symlink children – so all links get canonical
+    ``/f/<ROOT.name>/<symlink>/<rel>`` URLs instead of falling back to
+    ``/f/?path=<abs>``.  Set via ``PYKOCLAW_PYKOFINDER_FINDER_ROOT``.
+    """
 
     model_config = {
         "env_prefix": "PYKOCLAW_PYKOFINDER_",

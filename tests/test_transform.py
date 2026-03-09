@@ -379,6 +379,78 @@ def test_static_url_uses_workspace_mount_name(tmp_path: Path) -> None:
     assert url == "http://finder.test/w/coleaders/docs/pic.png"
 
 
+def test_make_url_with_finder_root_resolves_symlink_child(tmp_path: Path) -> None:
+    """When finder_root is set, paths under symlinked children of finder_root
+    resolve to /f/<finder_root.name>/<symlink_child>/<rel> instead of ?path=.
+
+    Regression: absolute paths to files in, e.g., /home/agent/my-knowledge/
+    fall outside workspace_root (/home/agent/.local/share/pykoclaw) and would
+    previously hit the ?path= fallback even though pykofinder can serve them
+    via the symlink mount /home/agent/menu/my-knowledge.
+    """
+    workspace_root = tmp_path / "pykoclaw-data"
+    workspace_root.mkdir()
+    actual = tmp_path / "workspace"
+    docs = actual / "docs"
+    docs.mkdir(parents=True)
+    note = docs / "topic.md"
+    note.write_text("# Topic")
+    finder_root = tmp_path / "menu"
+    finder_root.mkdir()
+    (finder_root / "my-knowledge").symlink_to(actual, target_is_directory=True)
+
+    from pykoclaw_pykofinder.transform import _make_url
+
+    url = _make_url(
+        BASE,
+        "f",
+        note.resolve(),
+        workspace_root,
+        finder_root=finder_root,
+    )
+    assert url == f"http://finder.test/f/menu/my-knowledge/docs/topic.md"
+    assert "?path=" not in url
+
+
+def test_make_url_with_finder_root_direct_containment(tmp_path: Path) -> None:
+    """Paths directly under finder_root resolve to /f/<finder_root.name>/<rel>."""
+    workspace_root = tmp_path / "pykoclaw-data"
+    workspace_root.mkdir()
+    finder_root = tmp_path / "menu"
+    sub = finder_root / "docs"
+    sub.mkdir(parents=True)
+    note = sub / "readme.md"
+    note.write_text("hi")
+
+    from pykoclaw_pykofinder.transform import _make_url
+
+    url = _make_url(BASE, "f", note, workspace_root, finder_root=finder_root)
+    assert url == "http://finder.test/f/menu/docs/readme.md"
+    assert "?path=" not in url
+
+
+def test_transform_links_with_finder_root_avoids_query_path_fallback(
+    tmp_path: Path,
+) -> None:
+    """transform_links accepts an optional finder_root and uses it for resolution."""
+    workspace_root = tmp_path / "pykoclaw-data"
+    workspace_root.mkdir()
+    actual = tmp_path / "workspace"
+    docs = actual / "docs"
+    docs.mkdir(parents=True)
+    (docs / "topic.md").write_text("# Topic")
+    finder_root = tmp_path / "menu"
+    finder_root.mkdir()
+    (finder_root / "my-knowledge").symlink_to(actual, target_is_directory=True)
+
+    index = WikilinkIndex(workspace_root)
+    abs_path = docs / "topic.md"
+    text = f"See [Topic]({abs_path})"
+    result = transform_links(text, BASE, workspace_root, index, finder_root=finder_root)
+    assert "?path=" not in result
+    assert "/f/menu/my-knowledge/docs/topic.md" in result
+
+
 def test_static_url_preserves_base_url_subpath(tmp_path: Path) -> None:
     workspace = tmp_path / "coleaders"
     workspace.mkdir()

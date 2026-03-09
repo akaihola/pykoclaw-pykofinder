@@ -43,28 +43,86 @@ _IMAGE_SUFFIXES = {
 }
 
 
+def _resolve_via_finder_root(abs_path: Path, finder_root: Path) -> str | None:
+    """Return a ``<finder_root.name>/<rel>`` path string for *abs_path* if reachable.
+
+    Checks direct containment under *finder_root* first, then resolves through each
+    direct symlink child (bookmark mount), mirroring pykofinder's ``_mounted_path_parts``
+    logic so the plugin generates the same canonical URLs as the server.
+
+    Returns ``None`` when *abs_path* is not reachable via *finder_root*.
+    """
+    resolved_root = finder_root.resolve()
+    mount_name = finder_root.name
+
+    # 1. Direct containment (path is literally under finder_root or its resolved form)
+    for base in (finder_root, resolved_root):
+        try:
+            rel = abs_path.relative_to(base)
+            candidate = finder_root / rel
+            if candidate.exists() and (
+                candidate == abs_path or candidate.resolve() == abs_path.resolve()
+            ):
+                return f"{mount_name}/{rel}"
+        except ValueError:
+            pass
+
+    # 2. Symlink child mounts (e.g. finder_root/my-knowledge → /home/agent/my-knowledge)
+    try:
+        for child in finder_root.iterdir():
+            if not child.is_symlink():
+                continue
+            child_target = child.resolve()
+            try:
+                rel_from_child = abs_path.resolve().relative_to(child_target)
+                return f"{mount_name}/{child.name}/{rel_from_child}"
+            except ValueError:
+                continue
+    except PermissionError:
+        pass
+
+    return None
+
+
 def _make_url(
     base_url: str,
     prefix: str,
     abs_path: Path,
     workspace_root: Path,
     fragment: str | None = None,
+    finder_root: Path | None = None,
 ) -> str:
     """Build a pykofinder URL under *prefix* (``/w/`` or ``/f/``) for *abs_path*.
 
-    Workspace-local targets use path-based public URLs for both viewer and static access:
+    When *finder_root* is provided (the pykofinder ROOT directory, e.g.
+    ``/home/agent/menu``), paths are resolved against that tree first – including
+    through direct symlink children (bookmark mounts) – producing canonical URLs
+    like ``/f/menu/my-knowledge/docs/topic.md`` instead of the legacy
+    ``/f/?path=<absolute-path>`` fallback.
+
+    Without *finder_root*, workspace-local targets use path-based public URLs:
 
     - ``{base_url}/f/{workspace_root.name}/{relative_path}``
     - ``{base_url}/w/{workspace_root.name}/{relative_path}``
 
-    For non-workspace targets, only viewer links keep the legacy compatibility fallback:
-    ``{base_url}/f/?path=<absolute-path>``. Static ``/w/`` URLs never use ``?path=``.
+    For non-workspace targets, only viewer links keep the legacy compatibility
+    fallback: ``{base_url}/f/?path=<absolute-path>``. Static ``/w/`` URLs never
+    use ``?path=``.
 
     ``base_url`` must be the pykofinder server root (e.g.
     ``http://localhost:5001``), **without** a trailing slash or prefix.
     """
     base = base_url.rstrip("/")
     normalized_prefix = prefix.strip("/")
+
+    if finder_root is not None:
+        path_str = _resolve_via_finder_root(abs_path, finder_root)
+        if path_str is not None:
+            encoded_path = quote(path_str, safe="/")
+            url = f"{base}/{normalized_prefix}/{encoded_path}"
+            if fragment:
+                url = f"{url}#{quote(fragment, safe='')}"
+            return url
 
     try:
         rel = abs_path.relative_to(workspace_root)
@@ -111,28 +169,40 @@ def transform_links(
     workspace_root: Path,
     index: WikilinkIndex,
     ctx: TransformContext | None = None,
+    finder_root: Path | None = None,
 ) -> str:
     ctx = ctx or TransformContext(
         channel_prefix="default", native_file_extensions=frozenset()
     )
     text = WIKILINK_RE.sub(
-        lambda m: _replace_wikilink(m, base_url, workspace_root, index, ctx), text
+        lambda m: _replace_wikilink(
+            m, base_url, workspace_root, index, ctx, finder_root=finder_root
+        ),
+        text,
     )
     # Normalise HTML <img src="local/path"> to markdown ![alt](url) before the
     # markdown pass so that Mitto's file-link post-processor never sees a raw
     # local path inside an HTML attribute (which it would corrupt).
     text = HTML_IMG_RE.sub(
-        lambda m: _replace_html_img(m, base_url, workspace_root, ctx=ctx), text
+        lambda m: _replace_html_img(
+            m, base_url, workspace_root, ctx=ctx, finder_root=finder_root
+        ),
+        text,
     )
     text = MARKDOWN_IMAGE_RE.sub(
         lambda m: _replace_markdown_link(
-            m, base_url, workspace_root, is_image=True, ctx=ctx
+            m, base_url, workspace_root, is_image=True, ctx=ctx, finder_root=finder_root
         ),
         text,
     )
     return MARKDOWN_LINK_RE.sub(
         lambda m: _replace_markdown_link(
-            m, base_url, workspace_root, is_image=False, ctx=ctx
+            m,
+            base_url,
+            workspace_root,
+            is_image=False,
+            ctx=ctx,
+            finder_root=finder_root,
         ),
         text,
     )
@@ -144,6 +214,7 @@ def _replace_html_img(
     workspace_root: Path,
     *,
     ctx: TransformContext,
+    finder_root: Path | None = None,
 ) -> str:
     """Rewrite an HTML ``<img src="...">`` tag with a local path to ``![alt](url)``."""
     # Group 1: self-closing <img ... />, group 2: non-self-closing <img ...>
@@ -171,7 +242,7 @@ def _replace_html_img(
     if ctx.supports_extension(abs_path.suffix):
         return f"![{alt}]({abs_path})"
 
-    url = make_pykofinder_url(base_url, abs_path, workspace_root)
+    url = _make_url(base_url, "w", abs_path, workspace_root, finder_root=finder_root)
     return f"![{alt}]({url})"
 
 
@@ -181,6 +252,7 @@ def _replace_wikilink(
     workspace_root: Path,
     index: WikilinkIndex,
     ctx: TransformContext,
+    finder_root: Path | None = None,
 ) -> str:
     embed_marker, body = match.groups()
     target, heading, alias = _parse_wikilink_body(body)
@@ -195,9 +267,13 @@ def _replace_wikilink(
         return f"![{label}]({resolved})"
 
     if is_image:
-        url = make_pykofinder_url(base_url, resolved, workspace_root, heading)
+        url = _make_url(
+            base_url, "w", resolved, workspace_root, heading, finder_root=finder_root
+        )
         return f"![{label}]({url})"
-    url = make_pykofinder_viewer_url(base_url, resolved, workspace_root, heading)
+    url = _make_url(
+        base_url, "f", resolved, workspace_root, heading, finder_root=finder_root
+    )
     return f"[{label}]({url})"
 
 
@@ -208,6 +284,7 @@ def _replace_markdown_link(
     *,
     is_image: bool,
     ctx: TransformContext,
+    finder_root: Path | None = None,
 ) -> str:
     label, raw_target = match.groups()
     target = raw_target.strip()
@@ -224,9 +301,11 @@ def _replace_markdown_link(
         return f"![{label}]({abs_path})"
 
     if is_image:
-        url = make_pykofinder_url(base_url, abs_path, workspace_root)
+        url = _make_url(
+            base_url, "w", abs_path, workspace_root, finder_root=finder_root
+        )
         return f"![{label}]({url})"
-    url = make_pykofinder_viewer_url(base_url, abs_path, workspace_root)
+    url = _make_url(base_url, "f", abs_path, workspace_root, finder_root=finder_root)
     return f"[{label}]({url})"
 
 

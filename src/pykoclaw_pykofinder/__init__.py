@@ -54,7 +54,14 @@ class PykofinderPlugin(PykoClawPluginBase):
             self._workspace_root = workspace_root
             self._index = WikilinkIndex(workspace_root)
 
-        return transform_links(text, config.base_url, workspace_root, self._index, ctx)
+        return transform_links(
+            text,
+            config.base_url,
+            workspace_root,
+            self._index,
+            ctx,
+            finder_root=config.finder_root,
+        )
 
 
 __all__ = ["PykofinderPlugin"]
