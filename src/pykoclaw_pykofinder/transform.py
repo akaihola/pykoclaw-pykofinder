@@ -15,6 +15,11 @@ log = logging.getLogger(__name__)
 WIKILINK_RE = re.compile(r"(!?)\[\[([^\]]+)\]\]")
 MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 MARKDOWN_LINK_RE = re.compile(r"(?<!!)\[([^\]]*)\]\(([^)]+)\)")
+BACKTICKED_MARKDOWN_LINK_RE = re.compile(r"`\[([^\]]+)\]\(([^)]+)\)`")
+EXISTING_MD_FILENAME_RE = re.compile(r"(?<![\w`/\[])([A-Za-z0-9][A-Za-z0-9_.-]*\.md)(?![\]\w(])")
+PROTECTED_BACKTICKED_MARKDOWN_LINK = "ZZZPYKOFINDERBACKTICKEDLINK{i}ZZZ"
+PROTECTED_UNCHANGED_BACKTICKED_MARKDOWN_LINK = "ZZZPYKOFINDERUNCHANGEDBACKTICKEDLINK{i}ZZZ"
+PROTECTED_BACKTICKED_MD_FILENAME = "ZZZPYKOFINDERMDFILENAME{i}ZZZ"
 
 # Matches bare <img ...> or <img ... /> tags (HTML images emitted by Claude).
 HTML_IMG_RE = re.compile(r"<img\b([^>]*?)/>|<img\b([^>]*?)>", re.IGNORECASE)
@@ -27,6 +32,7 @@ _SCHEME_PREFIXES = (
     "ftp://",
     "mailto:",
     "file://",
+    "obsidian://",
     "#",
     "data:",
 )
@@ -174,6 +180,10 @@ def transform_links(
     ctx = ctx or TransformContext(
         channel_prefix="default", native_file_extensions=frozenset()
     )
+    text, normalized_backticked_links, unchanged_backticked_links = (
+        _protect_backticked_markdown_links(text, workspace_root)
+    )
+    text = _backtick_existing_md_filenames(text, index)
     text = WIKILINK_RE.sub(
         lambda m: _replace_wikilink(
             m, base_url, workspace_root, index, ctx, finder_root=finder_root
@@ -195,7 +205,7 @@ def transform_links(
         ),
         text,
     )
-    return MARKDOWN_LINK_RE.sub(
+    text = MARKDOWN_LINK_RE.sub(
         lambda m: _replace_markdown_link(
             m,
             base_url,
@@ -206,6 +216,103 @@ def transform_links(
         ),
         text,
     )
+    return _restore_protected_backticked_markdown_links(
+        text, normalized_backticked_links, unchanged_backticked_links
+    )
+
+
+def _normalize_backticked_markdown_link(
+    match: re.Match[str], workspace_root: Path
+) -> str:
+    label, raw_target = match.groups()
+    target = raw_target.strip()
+    if _has_scheme(target):
+        return match.group(0)
+
+    path_part, _, _fragment = target.partition("#")
+    if path_part.startswith("~"):
+        abs_path = Path(path_part).expanduser()
+    elif path_part.startswith("/"):
+        abs_path = Path(path_part)
+    else:
+        abs_path = workspace_root / path_part
+
+    if abs_path.exists():
+        return f"[`{label}`]({raw_target})"
+    return match.group(0)
+
+
+
+def _protect_backticked_markdown_links(
+    text: str, workspace_root: Path
+) -> tuple[str, list[str], list[str]]:
+    normalized_links: list[str] = []
+    unchanged_links: list[str] = []
+
+    def replace(match: re.Match[str]) -> str:
+        original = match.group(0)
+        normalized = _normalize_backticked_markdown_link(match, workspace_root)
+        if normalized == original:
+            unchanged_links.append(original)
+            return PROTECTED_UNCHANGED_BACKTICKED_MARKDOWN_LINK.format(
+                i=len(unchanged_links) - 1
+            )
+        normalized_links.append(normalized)
+        return PROTECTED_BACKTICKED_MARKDOWN_LINK.format(i=len(normalized_links) - 1)
+
+    protected_text = BACKTICKED_MARKDOWN_LINK_RE.sub(replace, text)
+    return protected_text, normalized_links, unchanged_links
+
+
+
+def _restore_protected_backticked_markdown_links(
+    text: str, normalized_links: list[str], unchanged_links: list[str]
+) -> str:
+    for i, value in enumerate(normalized_links):
+        text = text.replace(PROTECTED_BACKTICKED_MARKDOWN_LINK.format(i=i), value)
+    for i, value in enumerate(unchanged_links):
+        text = text.replace(
+            PROTECTED_UNCHANGED_BACKTICKED_MARKDOWN_LINK.format(i=i), value
+        )
+    return text
+
+
+
+def _workspace_has_markdown_filename(index: WikilinkIndex, filename: str) -> bool:
+    lower = filename.casefold()
+    return any(
+        path.name.casefold() == lower and path.suffix.lower() == ".md"
+        for path in index._all_files
+    )
+
+
+
+def _protect_existing_md_filenames(text: str, index: WikilinkIndex) -> tuple[str, list[str]]:
+    protected: list[str] = []
+
+    def replace(match: re.Match[str]) -> str:
+        filename = match.group(1)
+        if not _workspace_has_markdown_filename(index, filename):
+            return filename
+        protected.append(f"`{filename}`")
+        return PROTECTED_BACKTICKED_MD_FILENAME.format(i=len(protected) - 1)
+
+    return EXISTING_MD_FILENAME_RE.sub(replace, text), protected
+
+
+
+def _restore_protected_md_filenames(text: str, protected: list[str]) -> str:
+    for i, value in enumerate(protected):
+        text = text.replace(PROTECTED_BACKTICKED_MD_FILENAME.format(i=i), value)
+    return text
+
+
+
+def _backtick_existing_md_filenames(text: str, index: WikilinkIndex) -> str:
+    protected_text, protected = _protect_existing_md_filenames(text, index)
+    return _restore_protected_md_filenames(protected_text, protected)
+
+
 
 
 def _replace_html_img(
@@ -287,6 +394,9 @@ def _replace_markdown_link(
     finder_root: Path | None = None,
 ) -> str:
     label, raw_target = match.groups()
+    # Already-normalised form [`label`](path) — leave untouched.
+    if label.startswith("`") and label.endswith("`"):
+        return match.group(0)
     target = raw_target.strip()
     if _has_scheme(target):
         return match.group(0)

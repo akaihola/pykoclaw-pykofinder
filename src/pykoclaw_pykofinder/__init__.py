@@ -41,7 +41,11 @@ class PykofinderPlugin(PykoClawPluginBase):
             - Do NOT use bare backtick code spans like `path/to/file.png` for \
               file references; always wrap in the link syntax above.
             - Image suffixes that require image-embed syntax: \
-              .png .jpg .jpeg .gif .webp .svg .bmp .tiff"""
+              .png .jpg .jpeg .gif .webp .svg .bmp .tiff
+            - For headings use [Title](path/to/file.md#heading) or \
+              [[File#Heading]] syntax.
+            - A bare filename like AGENTS.md that is not part of a link must be \
+              written in backticks: `AGENTS.md`."""
         )
 
     def transform_response(self, text: str, ctx: TransformContext) -> str:

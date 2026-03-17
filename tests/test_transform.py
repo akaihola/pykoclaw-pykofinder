@@ -8,6 +8,172 @@ from pykoclaw_pykofinder.transform import (
     transform_links,
 )
 
+
+def test_backticked_markdown_link_moves_backticks_into_label_when_target_exists(
+    tmp_path: Path,
+) -> None:
+    note = tmp_path / "pages" / "Introduction.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Intro")
+    index = WikilinkIndex(tmp_path)
+    text = "See `[Intro](pages/Introduction.md)`"
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == "See [`Intro`](pages/Introduction.md)"
+
+
+def test_normalized_backticked_markdown_link_is_not_rewritten_to_pykofinder_url(
+    tmp_path: Path,
+) -> None:
+    note = tmp_path / "pages" / "Introduction.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Intro")
+    index = WikilinkIndex(tmp_path)
+    text = "See [`Intro`](pages/Introduction.md)"
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == text
+
+
+def test_backticked_markdown_link_left_unchanged_when_target_missing(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = "See `[Missing](pages/Missing.md)`"
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == text
+
+
+def test_obsidian_link_left_untouched(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = "See [Rubric](obsidian://open?vault=my-knowledge&file=pages/IT/Memory%20Operating%20Rubric)"
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == text
+
+
+def test_existing_md_filename_helper_backticks_filename() -> None:
+    from pykoclaw_pykofinder.transform import _backtick_existing_md_filenames
+
+    class StubIndex:
+        _all_files = [Path("docs/AGENTS.md")]
+
+    result = _backtick_existing_md_filenames(
+        "Please check AGENTS.md before continuing.", StubIndex()
+    )
+    assert result == "Please check `AGENTS.md` before continuing."
+
+
+def test_existing_md_filename_inside_link_label_not_backticked() -> None:
+    from pykoclaw_pykofinder.transform import _backtick_existing_md_filenames
+
+    class StubIndex:
+        _all_files = [Path("docs/AGENTS.md")]
+
+    text = "See [AGENTS.md](docs/AGENTS.md)"
+    result = _backtick_existing_md_filenames(text, StubIndex())
+    assert result == text
+
+
+def test_existing_md_filename_inside_existing_backticks_not_changed() -> None:
+    from pykoclaw_pykofinder.transform import _backtick_existing_md_filenames
+
+    class StubIndex:
+        _all_files = [Path("docs/AGENTS.md")]
+
+    text = "Please check `AGENTS.md` before continuing."
+    result = _backtick_existing_md_filenames(text, StubIndex())
+    assert result == text
+
+
+def test_existing_md_filename_is_backticked_when_followed_by_punctuation(tmp_path: Path) -> None:
+    note = tmp_path / "docs" / "AGENTS.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Agents")
+    index = WikilinkIndex(tmp_path)
+    text = "Please check AGENTS.md, then continue."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == "Please check `AGENTS.md`, then continue."
+
+
+def test_existing_md_filename_is_backticked_when_parenthesized(tmp_path: Path) -> None:
+    note = tmp_path / "docs" / "AGENTS.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Agents")
+    index = WikilinkIndex(tmp_path)
+    text = "Please check (AGENTS.md) before continuing."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == "Please check (`AGENTS.md`) before continuing."
+
+
+def test_existing_md_filename_is_backticked_when_sentence_ends_with_filename(tmp_path: Path) -> None:
+    note = tmp_path / "docs" / "AGENTS.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Agents")
+    index = WikilinkIndex(tmp_path)
+    text = "The relevant file is AGENTS.md"
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == "The relevant file is `AGENTS.md`"
+
+
+def test_existing_md_filename_is_backticked_when_at_start_of_sentence(tmp_path: Path) -> None:
+    note = tmp_path / "docs" / "AGENTS.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Agents")
+    index = WikilinkIndex(tmp_path)
+    text = "AGENTS.md should be checked first."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == "`AGENTS.md` should be checked first."
+
+
+def test_existing_md_filename_is_backticked(tmp_path: Path) -> None:
+    note = tmp_path / "docs" / "AGENTS.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Agents")
+    index = WikilinkIndex(tmp_path)
+    text = "Please check AGENTS.md before continuing."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == "Please check `AGENTS.md` before continuing."
+
+
+def test_missing_md_filename_is_not_backticked(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = "Please check AGENTS.md before continuing."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == text
+
+
+def test_non_md_filename_is_not_backticked(tmp_path: Path) -> None:
+    file = tmp_path / "docs" / "AGENTS.txt"
+    file.parent.mkdir(parents=True)
+    file.write_text("agents")
+    index = WikilinkIndex(tmp_path)
+    text = "Please check AGENTS.txt before continuing."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == text
+
+
+def test_existing_md_filename_is_backticked(tmp_path: Path) -> None:
+    note = tmp_path / "docs" / "AGENTS.md"
+    note.parent.mkdir(parents=True)
+    note.write_text("# Agents")
+    index = WikilinkIndex(tmp_path)
+    text = "Please check AGENTS.md before continuing."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == "Please check `AGENTS.md` before continuing."
+
+
+def test_missing_md_filename_is_not_backticked(tmp_path: Path) -> None:
+    index = WikilinkIndex(tmp_path)
+    text = "Please check AGENTS.md before continuing."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == text
+
+
+def test_non_md_filename_is_not_backticked(tmp_path: Path) -> None:
+    file = tmp_path / "docs" / "AGENTS.txt"
+    file.parent.mkdir(parents=True)
+    file.write_text("agents")
+    index = WikilinkIndex(tmp_path)
+    text = "Please check AGENTS.txt before continuing."
+    result = transform_links(text, BASE, tmp_path, index)
+    assert result == text
+
 # ---------------------------------------------------------------------------
 # Helpers – base_url is the pykofinder server root, without any /w/ suffix.
 # ---------------------------------------------------------------------------
