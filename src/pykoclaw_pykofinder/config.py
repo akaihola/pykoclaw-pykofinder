@@ -11,6 +11,9 @@ from pydantic_settings import (
     PydanticBaseSettingsSource,
 )
 
+# _build_env_files is intentionally imported from pykoclaw.config (single-underscore
+# semi-public) so both packages share the identical .env resolution logic.
+# See the docstring in pykoclaw.config._build_env_files for the full rationale.
 from pykoclaw.config import _build_env_files
 
 
@@ -52,5 +55,12 @@ class PykofinderSettings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_config() -> PykofinderSettings:
-    """Return cached pykofinder plugin settings."""
+    """Return cached pykofinder plugin settings.
+
+    The result is cached for the lifetime of the process.  ``PYKOCLAW_DATA``
+    is read from the environment at first call; if it changes afterwards (e.g.
+    in tests that set the env var after import), the cache will not reflect the
+    new value.  Tests should instantiate ``PykofinderSettings()`` directly
+    rather than calling ``get_config()``.
+    """
     return PykofinderSettings()
