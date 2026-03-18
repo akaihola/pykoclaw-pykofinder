@@ -98,6 +98,44 @@ def test_system_prompt_addition_always_returned_regardless_of_config() -> None:
     assert addition is not None and len(addition) > 0
 
 
+def test_system_prompt_addition_bans_line_number_suffix() -> None:
+    """The addition must explicitly prohibit :line_number suffixes in paths."""
+    plugin = PykofinderPlugin()
+    addition = plugin.get_system_prompt_addition()
+    assert addition is not None
+    lower = addition.lower()
+    assert "line" in lower and ("suffix" in lower or ":81" in lower or ":234" in lower)
+
+
+def test_system_prompt_addition_bans_absolute_paths_everywhere() -> None:
+    """The addition must ban absolute paths not just in links but everywhere in the reply."""
+    plugin = PykofinderPlugin()
+    addition = plugin.get_system_prompt_addition()
+    assert addition is not None
+    # Must convey a global ban, not just "use relative in links"
+    assert "never" in addition.lower() or "must not" in addition.lower()
+    assert "/home" in addition
+
+
+def test_system_prompt_addition_covers_completion_summaries() -> None:
+    """The addition must close the 'I just edited this file' loophole."""
+    plugin = PykofinderPlugin()
+    addition = plugin.get_system_prompt_addition()
+    assert addition is not None
+    lower = addition.lower()
+    # Should mention that summaries of performed work are also covered
+    assert "updated" in lower or "created" in lower or "performed" in lower
+
+
+def test_system_prompt_addition_bans_slash_in_backtick_span() -> None:
+    """The addition must say that any path with a slash belongs in a Markdown link."""
+    plugin = PykofinderPlugin()
+    addition = plugin.get_system_prompt_addition()
+    assert addition is not None
+    lower = addition.lower()
+    assert "slash" in lower or "contains a slash" in lower or "directory" in lower
+
+
 def test_plugin_implements_base() -> None:
     """PykofinderPlugin must satisfy the PykoClawPlugin protocol via the base."""
     from pykoclaw.plugins import PykoClawPlugin

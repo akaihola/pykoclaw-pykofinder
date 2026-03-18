@@ -34,18 +34,27 @@ class PykofinderPlugin(PykoClawPluginBase):
               Image:  ![Wheel of Life](journals/media/2024-09-15 wheeloflife dot io.png)
               File:   [Meeting Notes](documents/2024-Q1/meeting-notes.md)
 
+            This applies to ALL file mentions in your reply — including summaries \
+            of work you just performed ("I updated X", "I created Y").
+
             Rules:
-            - Path must be relative to the workspace root (no leading slash, no \
-              absolute path like /home/...).
+            - Path inside a link MUST be relative to the workspace root — no \
+              leading slash, no absolute path like /home/..., no :line_number suffix.
             - Include the full directory path, not just the filename.
-            - Do NOT use bare backtick code spans like `path/to/file.png` for \
-              file references; always wrap in the link syntax above.
+            - Do NOT use bare backtick code spans for any path that contains a \
+              slash. Use [label](relative/path.md) instead, whether you are \
+              linking for navigation or reporting back what you just edited.
+            - Absolute paths (/home/...) must NEVER appear in your reply — not \
+              in links, not in code spans, not in plain text.
+            - Never include a line-number suffix in a path (:81, :234, etc.); \
+              these are editor/grep artifacts and have no place in a reply.
             - Image suffixes that require image-embed syntax: \
               .png .jpg .jpeg .gif .webp .svg .bmp .tiff
             - For headings use [Title](path/to/file.md#heading) or \
               [[File#Heading]] syntax.
-            - A bare filename like AGENTS.md that is not part of a link must be \
-              written in backticks: `AGENTS.md`."""
+            - A short bare filename with no directory component (e.g. `AGENTS.md`) \
+              may be written in backticks only when naming it in passing, not \
+              linking to it. Never include a slash or line number in a backtick span."""
         )
 
     def transform_response(self, text: str, ctx: TransformContext) -> str:
