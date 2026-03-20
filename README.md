@@ -44,7 +44,16 @@ becomes:
 
 ## Configuration
 
-Set the Pykofinder server root URL:
+Settings are loaded from the same `.env` files as `pykoclaw` (see pykoclaw README
+for the full load order). The simplest way to configure globally:
+
+```bash
+# ~/.config/pykoclaw/.env
+PYKOCLAW_PYKOFINDER_BASE_URL=https://example.test
+PYKOCLAW_PYKOFINDER_FINDER_ROOT=/path/to/pykofinder/root
+```
+
+Or export as environment variables:
 
 ```bash
 export PYKOCLAW_PYKOFINDER_BASE_URL=https://example.test

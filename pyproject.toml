@@ -3,7 +3,7 @@ name = "pykoclaw-pykofinder"
 version = "0.1.0"
 description = "Pykofinder link translation plugin for pykoclaw"
 requires-python = ">=3.12"
-dependencies = ["pykoclaw", "click", "pydantic-settings"]
+dependencies = ["pykoclaw", "click", "platformdirs", "pydantic-settings"]
 
 [tool.uv.sources]
 pykoclaw = { workspace = true }
