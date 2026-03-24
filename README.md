@@ -5,6 +5,11 @@ Pykofinder response-transform plugin for pykoclaw.
 It rewrites local workspace file references in agent replies so channels that
 cannot open host-local paths receive clickable Pykofinder links instead.
 
+The rewrite applies to **all** outgoing messages — both direct agent replies
+and messages delivered from the `delivery_queue` (scheduled task results,
+`send_*_message` MCP tool calls) — so links are always rewritten regardless
+of whether a message originates from a live conversation or a background task.
+
 ## What it rewrites
 
 - Markdown file links such as `[johdanto](docs/guide.md)`
