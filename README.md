@@ -1,5 +1,7 @@
 # pykoclaw-pykofinder
 
+> This is a prototype developed using AI coding agents and not intended for production use.
+
 Pykofinder response-transform plugin for pykoclaw.
 
 It rewrites local workspace file references in agent replies so channels that
